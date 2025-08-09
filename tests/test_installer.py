@@ -1,7 +1,11 @@
 import sys
 import pytest
 from unittest.mock import patch
-from torchruntime.installer import get_install_commands, get_pip_commands, run_commands
+from torchruntime.installer import (
+    get_install_commands,
+    get_installer_commands,
+    run_commands,
+)
 
 
 def test_empty_args():
@@ -81,21 +85,21 @@ def test_unsupported_platform():
         get_install_commands("unknown", packages)
 
 
-def test_get_pip_commands_valid():
+def test_get_installer_commands_valid():
     cmds = [["package1"], ["package2", "--upgrade"]]
     expected = [
         [sys.executable, "-m", "pip", "install", "package1"],
         [sys.executable, "-m", "pip", "install", "package2", "--upgrade"],
     ]
 
-    result = get_pip_commands(cmds)
+    result = get_installer_commands(cmds)
     assert result == expected
 
 
-def test_get_pip_commands_none_input():
+def test_get_installer_commands_none_input():
     cmds = [["package1"], None]
     with pytest.raises(AssertionError):
-        get_pip_commands(cmds)
+        get_installer_commands(cmds)
 
 
 # Test suite for run_commands

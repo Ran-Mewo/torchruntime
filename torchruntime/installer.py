@@ -2,6 +2,7 @@ import re
 import sys
 import platform
 import subprocess
+import importlib.util
 
 from .consts import CONTACT_LINK
 from .device_db import get_gpus
@@ -9,9 +10,29 @@ from .platform_detection import get_torch_platform
 
 os_name = platform.system()
 
-PIP_PREFIX = [sys.executable, "-m", "pip", "install"]
+INSTALLER_PREFIX = [sys.executable, "-m", "pip", "install"]
 CUDA_REGEX = re.compile(r"^(nightly/)?cu\d+$")
 ROCM_REGEX = re.compile(r"^(nightly/)?rocm\d+\.\d+$")
+
+
+def ensure_uv_installed():
+    """
+    Checks if 'uv' is installed. If not, installs it using pip.
+    Then, sets the INSTALLER_PREFIX to use uv.
+    """
+    spec = importlib.util.find_spec("uv")
+    if spec is None:
+        print("uv not found. Installing...")
+        try:
+            subprocess.run([sys.executable, "-m", "pip", "install", "uv"], check=True)
+            print("uv installed successfully.")
+        except subprocess.CalledProcessError as e:
+            print(f"Failed to install uv: {e}")
+            print("Falling back to pip.")
+            return
+
+    global INSTALLER_PREFIX
+    INSTALLER_PREFIX = [sys.executable, "-m", "uv", "pip", "install"]
 
 
 def get_install_commands(torch_platform, packages):
@@ -76,14 +97,14 @@ def get_install_commands(torch_platform, packages):
     raise ValueError(f"Unsupported platform: {torch_platform}")
 
 
-def get_pip_commands(cmds):
+def get_installer_commands(cmds):
     assert not any(cmd is None for cmd in cmds)
-    return [PIP_PREFIX + cmd for cmd in cmds]
+    return [INSTALLER_PREFIX + cmd for cmd in cmds]
 
 
 def run_commands(cmds):
     for cmd in cmds:
-        print("> ", cmd)
+        print("> ", " ".join(cmd))
         subprocess.run(cmd)
 
 
@@ -91,9 +112,10 @@ def install(packages=[]):
     """
     packages: a list of strings with package names (and optionally their versions in pip-format). e.g. ["torch", "torchvision"] or ["torch>=2.0", "torchaudio==0.16.0"]. Defaults to ["torch", "torchvision", "torchaudio"].
     """
+    ensure_uv_installed()
 
     gpu_infos = get_gpus()
     torch_platform = get_torch_platform(gpu_infos)
     cmds = get_install_commands(torch_platform, packages)
-    cmds = get_pip_commands(cmds)
+    cmds = get_installer_commands(cmds)
     run_commands(cmds)
